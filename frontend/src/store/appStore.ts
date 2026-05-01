@@ -72,6 +72,7 @@ export interface HistoryDataPoint {
 
 export interface Session {
   session_id: string;
+  token: string;
   start_time: string;
   initial_emotion: EmotionState;
   target_emotion: EmotionState;

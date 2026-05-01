@@ -26,10 +26,10 @@ function App() {
   const reconnectAttempts = useRef(0);
   const maxReconnectAttempts = useRef(5);
   
-  const connectWebSocket = useCallback((sessionId: string) => {
+  const connectWebSocket = useCallback((sessionId: string, token: string) => {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const host = window.location.host;
-    const wsUrl = `${protocol}//${host}/ws/${sessionId}`;
+    const wsUrl = `${protocol}//${host}/ws/${sessionId}?token=${encodeURIComponent(token)}`;
     
     console.log('Connecting to WebSocket:', wsUrl);
     
@@ -60,7 +60,7 @@ function App() {
         reconnectAttempts.current++;
         console.log(`Attempting reconnection ${reconnectAttempts.current}...`);
         setTimeout(() => {
-          connectWebSocket(session.session_id);
+          connectWebSocket(session.session_id, session.token);
         }, 2000 * reconnectAttempts.current);
       }
     };
@@ -160,8 +160,11 @@ function App() {
         selected_style: config.selectedStyle,
       });
       
+      console.log('Session created:', response.data);
+      
       const newSession: Session = {
         session_id: response.data.session_id,
+        token: response.data.token,
         start_time: response.data.start_time,
         initial_emotion: config.initialEmotion,
         target_emotion: config.targetEmotion,
@@ -172,12 +175,16 @@ function App() {
       setSession(newSession);
       
       setTimeout(() => {
-        connectWebSocket(newSession.session_id);
+        connectWebSocket(newSession.session_id, newSession.token);
       }, 500);
       
     } catch (err: any) {
       console.error('Error creating session:', err);
-      setError('无法创建会话，请确保后端服务正在运行 (端口: 8000)');
+      
+      const errorMessage = err.response?.data?.error_message || err.message || '未知错误';
+      const detail = err.response?.data?.detail;
+      
+      setError(`无法创建会话: ${errorMessage}${detail ? ` (${detail})` : ''}`);
     } finally {
       setIsLoading(false);
     }
@@ -186,9 +193,20 @@ function App() {
   const handleEndSession = useCallback(async () => {
     if (!session) return;
     
+    console.log('Ending session:', session.session_id);
+    
     try {
-      await axios.post(`/api/v1/sessions/${session.session_id}/end`);
-    } catch (err) {
+      await axios.post(
+        `/api/v1/sessions/${session.session_id}/end`,
+        {},
+        {
+          headers: {
+            'Authorization': `Bearer ${session.token}`
+          }
+        }
+      );
+      console.log('Session ended successfully');
+    } catch (err: any) {
       console.error('Error ending session:', err);
     }
     
